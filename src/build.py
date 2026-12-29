@@ -949,6 +949,62 @@ def open_card():
     return f"{title}, 5 April to 20 August 2027, abroad, on site"
 
 
+STALL_ALT = ("3D animation. A white and orange two-seat aircraft flies towards us. The camera enters the cabin, where an ESP32 board, an MPU-6050 motion "
+             "sensor and a BMP388 pressure sensor are glued to a fixed point. Seen from the side, the nose then goes up little by little, the angle of attack grows, "
+             "the air comes off the wing, the aircraft drops its nose and flies again. Three curves without numbers follow: pitch, vertical acceleration and altitude.")
+
+
+def stall():
+    """The text under assets/stall-*.webp: together they make one card."""
+    title = "Aircraft stall analysis"
+    words = ("We glued an ESP32 and two sensors to a fixed point in the middle of a single-engine two-seater, then stalled it several times, at different altitudes "
+             "and speeds, by raising the angle of attack.")
+    small = "The curves in the animation are an illustration, not flight data."
+    for theme, c in THEMES.items():
+        for phone in (False, True):
+            w, pad = (400 if phone else 880), 22
+            lines, foot = wrap(words, w - 2 * pad, 18.5), wrap(small, w - 2 * pad, 16)
+            y = 42
+            low = y + 31 + (len(lines) - 1) * 25.5
+            last = low + 28 + (len(foot) - 1) * 21
+            rule = last + 21
+            tags = [("ESP32", "MPU-6050", "BMP388")] if not phone else [("ESP32", "MPU-6050", "BMP388"), ()]
+            h = rule + 47 + 28 * (len(tags) - 1)
+            body = f'<path d="M0 0H{w}V{num(h - R)}a{R} {R} 0 0 1 -{R} {R}H{R}a{R} {R} 0 0 1 -{R} -{R}z" fill="{c["card"]}"/>' + display(title, pad - 1, y, 28, c["text"])
+            body += "".join(text(l, pad, y + 31 + i * 25.5, 18.5, c["muted"]) for i, l in enumerate(lines))
+            body += "".join(text(l, pad, low + 28 + i * 21, 16, c["muted"]) for i, l in enumerate(foot))
+            body += f'<path d="M0 {num(rule)}h{w}" stroke="{c["line"]}" stroke-width="2"/>'
+            x, fy = pad, rule + 29.5
+            for l in tags[0]:
+                body += text(l, x, fy, 17, c["text"], "semi")
+                x += measure(l, 17, "semi") + 16
+            status = "Flown in a real aircraft"
+            if phone:
+                body += badge("real", pad + 9, round(fy + 22), c) + text(status, pad + 26, fy + 28, 17, c["text"], "semi")
+            else:
+                sx = w - pad - measure(status, 17, "semi")
+                body += text(status, sx, fy, 17, c["text"], "semi") + badge("real", round(sx - 17), round(fy - 6), c)
+            svg("stall-text" + "-phone" * phone, theme, w, h + GAP, f"{title}. {words} {small}", "", body)
+    return f"{title}. {words} {small} {status}."
+
+
+def speak():
+    rows = [("French", "Fluent", 5), ("English", "Fluent", 5), ("Spanish", "Intermediate", 3), ("Chinese", "Beginner", 1)]
+    for theme, c in THEMES.items():
+        for phone in (False, True):
+            w, cols = (400, 2) if phone else (880, 4)
+            cw, ch, gap = (w - 12 * (cols - 1)) / cols, 104, 12
+            body = ""
+            for i, (name, level, n) in enumerate(rows):
+                x, y = (i % cols) * (cw + gap), (i // cols) * (ch + gap)
+                body += f'<rect x="{num(x)}" y="{num(y)}" width="{num(cw)}" height="{ch}" rx="16" fill="{c["card"]}"/>'
+                body += display(name, x + 18, y + 37, 21, c["text"]) + text(level, x + 18, y + 62, 17, c["muted"])
+                s = (cw - 36 - 4 * 5) / 5
+                body += "".join(f'<rect x="{num(x + 18 + k * (s + 5))}" y="{num(y + 78)}" width="{num(s)}" height="8" rx="3" fill="{c["signal"] if k < n else c["line"]}"/>' for k in range(5))
+            svg("speak" + "-phone" * phone, theme, w, -(-len(rows) // cols) * (ch + gap) + 4, "Languages: " + ", ".join(f"{a} ({b.lower()})" for a, b, _ in rows), "", body)
+    return "Languages: " + ", ".join(f"{a} ({b.lower()})" for a, b, _ in rows)
+
+
 def heading(name, words):
     for theme, c in THEMES.items():
         for phone in (False, True):
@@ -1066,18 +1122,16 @@ def moving(name, alt, link=None):
 
 
 PROJECTS = [
-    ("mini-pod", scene_pod, "An office booth that lights up and changes its air by itself, simulated around its C firmware.",
-     ["C", "Python", "Zephyr"], ("sim", "Simulated")),
-    ("two-rovers", scene_rovers, "One robot drives and sends its path by radio to a second one. My 2026 firmware is lost, so this is a rebuild.",
-     ["C"], ("sim", "Only run in simulation")),
+    ("two-rovers", scene_rovers, "One robot drives and sends its path by radio to a second one, which follows it alone. The code here is a rebuild.",
+     ["C"], ("real", "Real demo graded A")),
     ("air-piano", scene_piano, "A piano made of eight copper plates. An STM32 notices a finger just above one, and a computer plays the note.",
      ["C"], ("real", "Original ran on the board")),
     ("ble-led-strip", scene_strip, "I recorded what the phone app sends to my LED strip, so now a small command-line tool can control it too.",
      ["Python"], ("real", "Works on the strip")),
     ("ble-bulb", scene_bulb, "This bulb accepts no connection and only listens. A computer learns the app’s messages and broadcasts them.",
      ["Python"], ("real", "Original ran on the bulb")),
-    ("cold-watch", scene_cold, "Watches temperature probes in fridges and freezers over 433 MHz, and alerts when one warms up or goes quiet.",
-     ["Python"], ("sim", "Tested in simulation")),
+    ("cold-watch", scene_cold, "Radio probes in fridges and freezers, and an alert in Home Assistant when one warms up or goes quiet.",
+     ["Python"], ("real", "Setup in use for 3 years")),
     ("two-streams", scene_streams, "Finds security cameras whose large picture is decoded for nothing, when the small one is enough for detection.",
      ["Python"], ("sim", "Tested on invented setups")),
 ]
@@ -1087,9 +1141,9 @@ def main():
     OUT.mkdir(exist_ok=True)
     film_alt = "Mathieu, 4th-year engineering student. Internship abroad, 5 April to 20 August 2027. The camera then travels past the devices of the projects below."
     top = [moving("film", film_alt), picture("gap", heading_gap())] if (OUT / "film-light.webp").exists() else [picture("hero", hero())]
-    page = top + [picture("open", open_card()), picture("projects", heading("projects", "Projects"))]
+    page = top + [picture("open", open_card()), picture("projects", heading("projects", "Projects")), moving("stall", STALL_ALT), picture("stall-text", stall())]
     for i, (name, scene, words, langs, state) in enumerate(PROJECTS):
-        side = None if i == 0 else (i - 1) % 2
+        side = i % 2
         card(name, scene, name, words, langs, state, side)
         page.append(picture(name, f"{name}. {words} {state[1]}.", name, side is not None))
     if SHOW_BACK_OFFICE:
@@ -1097,7 +1151,7 @@ def main():
         card("back-office", scene_office, "Back office", words, ["Web application"], ("private", "Private code"))
         page.append(picture("back-office", f"Back office. {words}", "back-office"))
     page += [picture("bench-title", heading("bench-title", "On the bench")), picture("bench", bench()),
-             picture("tools-title", heading("tools-title", "Tools")), picture("tools", tools()), picture("year-title", heading("year-title", "The last year"))]
+             picture("tools-title", heading("tools-title", "Tools")), picture("tools", tools()), picture("speak-title", heading("speak-title", "Languages I speak")), picture("speak", speak()), picture("year-title", heading("year-title", "The last year"))]
     graph, note = activity()
     page += [moving("activity", graph, "activity"), picture("activity-note", note)]
     (ROOT / "README.md").write_text("<p>" + "".join(page) + "</p>\n")
