@@ -5,9 +5,10 @@ Writes README.md and assets/*.svg. Every picture exists four times: desktop and 
 type.json    outlines of the letters (Archivo and JetBrains Mono, SIL Open Font License), so that no font is loaded
 scenes.json  numbers computed by the projects themselves: a visit in mini-pod's simulator, one run of two-rovers,
              the battery change of cold-watch
+node.json    the small turning board of "On the bench"
 days.csv     contributions per day, blurred on purpose for privacy
 
-The animated pictures, assets/*.webp, are 3D scenes rendered separately.
+The animated pictures, assets/*.avif and *.webp, are 3D scenes rendered separately.
 """
 import base64
 import csv
@@ -25,6 +26,7 @@ ROOT = SRC.parent
 OUT = ROOT / "assets"
 TYPE = json.loads((SRC / "type.json").read_text())
 DATA = json.loads((SRC / "scenes.json").read_text())
+NODE = json.loads((SRC / "node.json").read_text())
 USER = "https://github.com/mathieu72687"
 
 INK, PAPER, ORANGE = "#0B0D0E", "#ECEAE4", "#FF6A3D"
@@ -954,12 +956,16 @@ STALL_ALT = ("3D animation. A white and orange two-seat aircraft flies towards u
              "the air comes off the wing, the aircraft drops its nose and flies again. Three curves without numbers follow: pitch, vertical acceleration and altitude.")
 
 
+LIFT_ALT = ("Animated drawing, an illustration without numbers. A wing seen from the side in moving air. Its angle of attack grows, and so does the lift, until the air "
+            "comes off the top of the wing: that is the stall, and the lift drops. A curve of lift against angle of attack follows the movement.")
+
+
 def stall():
-    """The text under assets/stall-*.webp: together they make one card."""
+    """The text under assets/stall-* and assets/lift-*: together they make one card. lift is drawn with Manim."""
     title = "Aircraft stall analysis"
     words = ("We glued an ESP32 and two sensors to a fixed point in the middle of a single-engine two-seater, then stalled it several times, at different altitudes "
              "and speeds, by raising the angle of attack.")
-    small = "The curves in the animation are an illustration, not flight data."
+    small = "The curves and the airflow are an illustration, not flight data."
     for theme, c in THEMES.items():
         for phone in (False, True):
             w, pad = (400 if phone else 880), 22
@@ -1031,13 +1037,16 @@ def bench():
             style = ("@keyframes u{0%{transform:scale(.2);opacity:0}25%{opacity:1}to{transform:scale(1);opacity:0}}.u{animation:u 4.5s linear infinite both}"
                      "@keyframes st{to{transform:translate(-26px,-17px)}}.st{animation:st 2.6s cubic-bezier(.65,0,.35,1) infinite}")
             body = f'<rect width="{w}" height="{h}" rx="{R}" fill="{c["card"]}"/><path d="M0 {pitch}H{w}" stroke="{c["line"]}" stroke-width="2"/>'
-            # A small board with an antenna.
-            cam = Camera(-24, 38, .8, INSET + (12 if phone else 26), INSET + 62)
-            ox, oy = cam(62, 34, 58)
+            # A small board with an antenna, turning in 3D; the waves leave from the tip of the antenna.
+            k, (nw, nh), tip = th / NODE["size"][1], NODE["size"], NODE["tip"]
+            style += NODE["css"]
             body += f'<clipPath id="a"><rect x="{INSET}" y="{INSET}" width="{tw}" height="{th}" rx="12"/></clipPath><g clip-path="url(#a)"><rect x="{INSET}" y="{INSET}" width="{tw}" height="{th}" fill="#FFC22E"/>'
-            body += "".join(f'<g transform="translate({num(ox)} {num(oy)})"><circle class="u" style="animation-delay:{num(-1.5 * i - .7)}s" r="104" transform="scale({(i + 1) / 4})" fill="none" stroke="{INK}" stroke-width="3" opacity=".7"/></g>' for i in range(3))
-            body += cam.shadow(0, 0, 76, 42, 8, dark=.2) + cam.box(0, 0, 3, 76, 42, 4, "#1D6B52", soft=2.5) + cam.box(12, 12, 7, 19, 19, 4, INK, soft=.5) + cam.box(42, 8, 7, 17, 13, 8, "#E8E3D7", soft=1)
-            body += f'<path d="{line([cam(62, 34, 7), (ox, oy)])}" stroke="{INK}" stroke-width="5" stroke-linecap="round"/></g>'
+            body += f'<g transform="translate({num(INSET + tw / 2 - nw * k / 2)} {num(INSET)}) scale({num(k, 3)})">'
+            waves = "".join(f'<circle class="u" style="animation-delay:{num(-1.5 * i - .7)}s" r="104" transform="scale({(i + 1) / 4})" fill="none" stroke="{INK}" stroke-width="3" opacity=".7"/>' for i in range(3))
+            path = ";".join(f"{num(a)} {num(b)}" for a, b in tip)
+            body += f'<g class="ma" transform="translate({num(tip[0][0])} {num(tip[0][1])})"><animateTransform attributeName="transform" type="translate" values="{path}" dur="{NODE["seconds"]}s" repeatCount="indefinite"/>{waves}</g>'
+            body += f'<g class="ms" transform="translate({num(tip[0][0])} {num(tip[0][1])})">{waves}</g>'
+            body += f'<g transform="scale(.5)">{NODE["drawing"]}</g></g></g>'
             # Instructions that overlap in time.
             y = pitch + INSET
             body += f'<clipPath id="b"><rect x="{INSET}" y="{y}" width="{tw}" height="{th}" rx="12"/></clipPath><g clip-path="url(#b)"><rect x="{INSET}" y="{y}" width="{tw}" height="{th}" fill="#27408F"/><g class="st">'
@@ -1113,10 +1122,14 @@ def picture(name, alt, link=None, half=False):
 
 
 def moving(name, alt, link=None):
-    """An animated picture, with a still one for people who asked for less motion."""
+    """An animated picture, with a still one for people who asked for less motion. AVIF first, WebP for older browsers.
+
+    The first <source> that fits wins, so the light AVIF comes after both dark ones."""
     f = f"./assets/{name}"
     p = (f'<picture><source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="{f}-dark-still.webp">'
-         f'<source media="(prefers-reduced-motion: reduce)" srcset="{f}-light-still.webp"><source media="(prefers-color-scheme: dark)" srcset="{f}-dark.webp">'
+         f'<source media="(prefers-reduced-motion: reduce)" srcset="{f}-light-still.webp">'
+         f'<source type="image/avif" media="(prefers-color-scheme: dark)" srcset="{f}-dark.avif"><source media="(prefers-color-scheme: dark)" srcset="{f}-dark.webp">'
+         f'<source type="image/avif" srcset="{f}-light.avif">'
          f'<img src="{f}-light.webp" width="100%" align="top" alt="{alt}"></picture>')
     return f'<a href="{USER}/{link}">{p}</a>' if link else p
 
@@ -1141,7 +1154,7 @@ def main():
     OUT.mkdir(exist_ok=True)
     film_alt = "Mathieu, 4th-year engineering student. Internship abroad, 5 April to 20 August 2027. The camera then travels past the devices of the projects below."
     top = [moving("film", film_alt), picture("gap", heading_gap())] if (OUT / "film-light.webp").exists() else [picture("hero", hero())]
-    page = top + [picture("open", open_card()), picture("projects", heading("projects", "Projects")), moving("stall", STALL_ALT), picture("stall-text", stall())]
+    page = top + [picture("open", open_card()), picture("projects", heading("projects", "Projects")), moving("stall", STALL_ALT), moving("lift", LIFT_ALT), picture("stall-text", stall())]
     for i, (name, scene, words, langs, state) in enumerate(PROJECTS):
         side = i % 2
         card(name, scene, name, words, langs, state, side)
