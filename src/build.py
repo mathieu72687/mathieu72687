@@ -7,7 +7,7 @@ scenes.json  numbers computed by the projects themselves: a visit in mini-pod's 
              the battery change of cold-watch
 days.csv     contributions per day, blurred on purpose for privacy
 
-The two animated pictures, assets/*.webp, are 3D scenes rendered separately.
+The animated pictures, assets/*.webp, are 3D scenes rendered separately.
 """
 import base64
 import csv
